@@ -1,0 +1,655 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Pokémon Breaker</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=VT323&display=swap');
+
+        body {
+            margin: 0;
+            background-color: #222;
+            overflow: hidden;
+            font-family: 'VT323', monospace; /* 像素风字体 */
+            touch-action: none;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        
+        /* 动态背景层 */
+        #bg-layer {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: radial-gradient(circle at center, #2c3e50 0%, #000000 100%);
+            z-index: -1;
+        }
+
+        #ui-layer {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            pointer-events: none;
+            display: flex;
+            flex-direction: column;
+            padding: 15px;
+            box-sizing: border-box;
+        }
+
+        .hud {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 28px;
+            color: #fff;
+            text-shadow: 2px 2px 0 #000;
+            width: 100%;
+        }
+
+        .hud-box {
+            background: rgba(0, 0, 0, 0.6);
+            border: 2px solid #fff;
+            border-radius: 8px;
+            padding: 5px 15px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        #start-screen {
+            position: absolute; top: 0; left: 0;
+            width: 100%; height: 100%;
+            background: rgba(0, 0, 0, 0.9);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 100;
+            backdrop-filter: blur(5px);
+        }
+
+        h1 {
+            font-size: 60px;
+            color: #ffcb05; /* Pikachu Yellow */
+            text-shadow: 4px 4px 0 #2a75bb; /* Pokemon Blue */
+            margin: 0 0 20px 0;
+            letter-spacing: 2px;
+            text-align: center;
+            line-height: 1;
+        }
+
+        .sub-title {
+            color: #fff;
+            font-size: 24px;
+            margin-bottom: 40px;
+            opacity: 0.8;
+        }
+
+        .skill-dex {
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+            background: #fff;
+            padding: 20px;
+            border-radius: 10px;
+            border: 4px solid #2a75bb;
+            width: 80%;
+            max-width: 400px;
+        }
+
+        .skill-item {
+            display: flex;
+            align-items: center;
+            font-size: 20px;
+            color: #333;
+            font-weight: bold;
+        }
+
+        .icon-box {
+            width: 30px; height: 30px;
+            border-radius: 50%;
+            margin-right: 15px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            color: white;
+            font-size: 14px;
+            border: 2px solid #000;
+        }
+
+        .btn {
+            margin-top: 40px;
+            padding: 15px 60px;
+            font-size: 32px;
+            font-family: 'VT323', monospace;
+            background: #ffcb05;
+            color: #2a75bb;
+            border: 4px solid #2a75bb;
+            border-radius: 50px;
+            cursor: pointer;
+            box-shadow: 0 6px 0 #1d568d;
+            transition: transform 0.1s;
+        }
+        .btn:active {
+            transform: translateY(4px);
+            box-shadow: 0 2px 0 #1d568d;
+        }
+
+        /* 精灵球生命值图标 */
+        .life-ball {
+            width: 20px; height: 20px;
+            background: radial-gradient(circle at 35% 35%, white 1px, transparent 2px),
+                        linear-gradient(to bottom, #ff0000 48%, #000 48%, #000 52%, #fff 52%);
+            border-radius: 50%;
+            border: 1px solid #000;
+            display: inline-block;
+            margin-right: 5px;
+        }
+    </style>
+</head>
+<body>
+
+<div id="bg-layer"></div>
+
+<div id="ui-layer">
+    <div class="hud">
+        <div class="hud-box">
+            <span style="color:#ffcb05">EXP</span>
+            <span id="score">0</span>
+        </div>
+        <div class="hud-box" id="lives-container">
+            <!-- JS填充生命球 -->
+        </div>
+    </div>
+</div>
+
+<div id="start-screen">
+    <h1>POKÉ<br>BREAKER</h1>
+    <div class="sub-title">Gotta Break 'Em All!</div>
+    
+    <div class="skill-dex">
+        <div class="skill-item">
+            <div class="icon-box" style="background:#f1c40f">⚡</div>
+            <div>Pikachu: Double Team</div>
+        </div>
+        <div class="skill-item">
+            <div class="icon-box" style="background:#e67e22">🔥</div>
+            <div>Charizard: Flare Blitz</div>
+        </div>
+        <div class="skill-item">
+            <div class="icon-box" style="background:#34495e">💤</div>
+            <div>Snorlax: Heavy Slam</div>
+        </div>
+    </div>
+
+    <button class="btn" onclick="startGame()">BATTLE START</button>
+</div>
+
+<canvas id="gameCanvas"></canvas>
+
+<script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const scoreEl = document.getElementById('score');
+    const livesEl = document.getElementById('lives-container');
+    const startScreen = document.getElementById('start-screen');
+
+    // --- 适配与配置 ---
+    function resize() {
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+    }
+    window.addEventListener('resize', resize);
+    resize();
+
+    // 宝可梦属性配色
+    const TYPES = {
+        GRASS: '#2ecc71', // Green
+        FIRE: '#e74c3c',  // Red
+        WATER: '#3498db', // Blue
+        ELECTRIC: '#f1c40f', // Yellow
+        PSYCHIC: '#9b59b6', // Purple
+        ROCK: '#95a5a6'   // Grey
+    };
+    const TYPE_KEYS = Object.values(TYPES);
+
+    let gameRunning = false;
+    let score = 0;
+    let lives = 3;
+    let shakeFrames = 0;
+
+    // --- 游戏对象 ---
+
+    const paddle = {
+        x: 0, y: 0, width: 0, height: 16, 
+        color: '#bdc3c7', // 类似 Pokedex 银色/红色配色
+        accent: '#e74c3c',
+        baseWidth: 0
+    };
+
+    let balls = [];
+    let bricks = [];
+    let particles = [];
+    let powerUps = [];
+
+    // --- 核心类 ---
+
+    class PokeBall {
+        constructor(x, y) {
+            this.x = x;
+            this.y = y;
+            this.dx = (Math.random() - 0.5) * 8;
+            this.dy = -7; // 初始速度
+            this.radius = 8;
+            this.angle = 0; // 滚动角度
+            this.isFire = false; // 喷火龙状态
+            this.fireTimer = 0;
+        }
+
+        draw() {
+            ctx.save();
+            ctx.translate(this.x, this.y);
+            
+            // 滚动逻辑
+            this.angle += this.dx * 0.1;
+            ctx.rotate(this.angle);
+
+            // 绘制精灵球 (红白结构)
+            // 上半圆 (红)
+            ctx.beginPath();
+            ctx.arc(0, 0, this.radius, Math.PI, 0); 
+            ctx.fillStyle = this.isFire ? '#e67e22' : '#ff0000'; // 火焰状态变橙色
+            ctx.fill();
+            
+            // 下半圆 (白)
+            ctx.beginPath();
+            ctx.arc(0, 0, this.radius, 0, Math.PI);
+            ctx.fillStyle = '#ffffff';
+            ctx.fill();
+
+            // 中间黑带
+            ctx.beginPath();
+            ctx.rect(-this.radius, -1.5, this.radius * 2, 3);
+            ctx.fillStyle = '#2c3e50';
+            ctx.fill();
+
+            // 中间按钮
+            ctx.beginPath();
+            ctx.arc(0, 0, 3, 0, Math.PI * 2);
+            ctx.fillStyle = '#2c3e50'; // 外圈
+            ctx.fill();
+            ctx.beginPath();
+            ctx.arc(0, 0, 2, 0, Math.PI * 2);
+            ctx.fillStyle = '#fff'; // 内白
+            ctx.fill();
+
+            // 火焰特效 (光晕)
+            if (this.isFire) {
+                ctx.rotate(-this.angle); // 抵消旋转，让光晕保持方向
+                ctx.shadowBlur = 15;
+                ctx.shadowColor = '#e67e22';
+                ctx.beginPath();
+                ctx.arc(0, 0, this.radius + 2, 0, Math.PI*2);
+                ctx.strokeStyle = 'rgba(230, 126, 34, 0.5)';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+                ctx.shadowBlur = 0;
+            }
+
+            ctx.restore();
+        }
+    }
+
+    class PowerUp {
+        constructor(x, y) {
+            this.x = x;
+            this.y = y;
+            this.r = 14;
+            this.dy = 3;
+            // 0: Pikachu (Multi), 1: Charizard (Fire), 2: Snorlax (Wide)
+            const rand = Math.random();
+            if (rand < 0.4) this.type = 0;
+            else if (rand < 0.7) this.type = 1;
+            else this.type = 2;
+            
+            this.pulse = 0;
+        }
+
+        draw() {
+            this.pulse += 0.1;
+            const scale = 1 + Math.sin(this.pulse) * 0.1;
+            
+            ctx.save();
+            ctx.translate(this.x, this.y);
+            ctx.scale(scale, scale);
+
+            ctx.beginPath();
+            ctx.arc(0, 0, this.r, 0, Math.PI * 2);
+            
+            let color, label;
+            if (this.type === 0) { color = '#f1c40f'; label = '⚡'; } // Pikachu
+            else if (this.type === 1) { color = '#e67e22'; label = '🔥'; } // Charizard
+            else { color = '#34495e'; label = '💤'; } // Snorlax
+
+            ctx.fillStyle = color;
+            ctx.shadowBlur = 10;
+            ctx.shadowColor = color;
+            ctx.fill();
+            ctx.lineWidth = 2;
+            ctx.strokeStyle = '#fff';
+            ctx.stroke();
+
+            ctx.fillStyle = '#fff';
+            ctx.font = 'bold 16px monospace';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.shadowBlur = 0;
+            ctx.fillText(label, 0, 1);
+
+            ctx.restore();
+        }
+    }
+
+    class Particle {
+        constructor(x, y, color) {
+            this.x = x;
+            this.y = y;
+            this.dx = (Math.random() - 0.5) * 6;
+            this.dy = (Math.random() - 0.5) * 6;
+            this.life = 1;
+            this.color = color;
+            this.size = Math.random() * 4 + 2;
+        }
+        update() {
+            this.x += this.dx;
+            this.y += this.dy;
+            this.life -= 0.03;
+            this.size *= 0.95;
+        }
+        draw() {
+            ctx.globalAlpha = this.life;
+            ctx.fillStyle = this.color;
+            ctx.beginPath();
+            // 绘制简单的像素块
+            ctx.fillRect(this.x, this.y, this.size, this.size);
+            ctx.globalAlpha = 1;
+        }
+    }
+
+    // --- 初始化与生成 ---
+
+    function initLevel() {
+        paddle.width = canvas.width * 0.22;
+        paddle.baseWidth = paddle.width;
+        paddle.y = canvas.height - 60;
+        paddle.x = (canvas.width - paddle.width) / 2;
+
+        bricks = [];
+        const cols = Math.floor(canvas.width / 45); // 砖块更小更密集
+        const rows = 7;
+        const w = canvas.width / cols;
+        const h = 25;
+        
+        for(let c=0; c<cols; c++) {
+            bricks[c] = [];
+            for(let r=0; r<rows; r++) {
+                // 顶部是坚硬的岩石/超能，底部是草/水
+                let typeIdx = r % TYPE_KEYS.length;
+                bricks[c][r] = {
+                    x: c * w,
+                    y: r * h + 80,
+                    w: w - 2, // 间隙
+                    h: h - 2,
+                    status: 1,
+                    color: TYPE_KEYS[typeIdx]
+                };
+            }
+        }
+    }
+
+    // --- 操作控制 ---
+
+    function handleInput(x) {
+        let targetX = x - paddle.width / 2;
+        // 简单的平滑插值 (Lerp)
+        // paddle.x += (targetX - paddle.x) * 0.2; 
+        // 还是直接跟随手感更好:
+        paddle.x = targetX;
+        
+        if(paddle.x < 0) paddle.x = 0;
+        if(paddle.x + paddle.width > canvas.width) paddle.x = canvas.width - paddle.width;
+    }
+
+    canvas.addEventListener('touchmove', e => {
+        e.preventDefault();
+        handleInput(e.touches[0].clientX);
+    }, { passive: false });
+
+    canvas.addEventListener('mousemove', e => {
+        handleInput(e.clientX);
+    });
+
+    // --- 游戏逻辑 ---
+
+    function activateSkill(type) {
+        score += 100; // Bonus EXP
+        
+        if(type === 0) { // Pikachu: Double Team
+            const parent = balls[0] || {x:paddle.x, y:paddle.y, dx:0, dy:-5};
+            // 分裂出两个新球
+            let b1 = new PokeBall(parent.x, parent.y); b1.dx = -3; b1.dy = -5;
+            let b2 = new PokeBall(parent.x, parent.y); b2.dx = 3; b2.dy = -5;
+            balls.push(b1, b2);
+        } 
+        else if (type === 1) { // Charizard: Flare Blitz
+            balls.forEach(b => {
+                b.isFire = true;
+                b.fireTimer = 300; // 300帧 (约5秒)
+                // 提速
+                b.dx *= 1.2;
+                b.dy *= 1.2;
+            });
+        }
+        else if (type === 2) { // Snorlax: Heavy Slam
+            paddle.width = paddle.baseWidth * 1.6; // 变宽
+            paddle.color = '#34495e'; // 变深色
+            setTimeout(() => {
+                paddle.width = paddle.baseWidth;
+                paddle.color = '#bdc3c7';
+            }, 8000);
+        }
+        
+        updateHUD();
+    }
+
+    function updateHUD() {
+        scoreEl.innerText = score;
+        let html = '';
+        for(let i=0; i<lives; i++) {
+            html += '<div class="life-ball"></div>';
+        }
+        livesEl.innerHTML = html;
+    }
+
+    function spawnParticles(x, y, color) {
+        for(let i=0; i<8; i++) {
+            particles.push(new Particle(x, y, color));
+        }
+    }
+
+    function update() {
+        if(!gameRunning) return;
+
+        // 背景清空
+        ctx.fillStyle = '#111';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        // 震动效果
+        ctx.save();
+        if(shakeFrames > 0) {
+            let dx = (Math.random() - 0.5) * 10;
+            let dy = (Math.random() - 0.5) * 10;
+            ctx.translate(dx, dy);
+            shakeFrames--;
+        }
+
+        // 1. 绘制砖块
+        let activeBricks = 0;
+        bricks.forEach(col => {
+            col.forEach(b => {
+                if(b.status === 1) {
+                    activeBricks++;
+                    // 绘制
+                    ctx.fillStyle = b.color;
+                    // 简单的斜面立体感
+                    ctx.fillRect(b.x, b.y, b.w, b.h);
+                    
+                    // 高光条
+                    ctx.fillStyle = 'rgba(255,255,255,0.2)';
+                    ctx.fillRect(b.x, b.y, b.w, b.h/2);
+
+                    // 碰撞检测
+                    balls.forEach(ball => {
+                        if( ball.x > b.x && ball.x < b.x + b.w &&
+                            ball.y > b.y && ball.y < b.y + b.h ) {
+                            
+                            if(!ball.isFire) {
+                                ball.dy = -ball.dy;
+                                b.status = 0;
+                            } else {
+                                // 喷火龙贯穿模式
+                                b.status = 0;
+                                spawnParticles(b.x + b.w/2, b.y + b.h/2, '#e67e22'); // 额外的火花
+                            }
+
+                            score += 10;
+                            spawnParticles(b.x + b.w/2, b.y + b.h/2, b.color);
+                            shakeFrames = 3; // 轻微震动
+
+                            // 掉落率 10%
+                            if(Math.random() < 0.1) {
+                                powerUps.push(new PowerUp(b.x + b.w/2, b.y + b.h));
+                            }
+                        }
+                    });
+                }
+            });
+        });
+
+        if(activeBricks === 0) {
+            // 简单的无限模式，重置
+            initLevel();
+            balls = [new PokeBall(paddle.x + paddle.width/2, paddle.y - 20)];
+            score += 1000; // Clear Bonus
+        }
+        
+        updateHUD();
+
+        // 2. 绘制挡板 (Pokedex 风格)
+        ctx.fillStyle = paddle.color;
+        // 主体
+        ctx.beginPath();
+        ctx.roundRect(paddle.x, paddle.y, paddle.width, paddle.height, 8);
+        ctx.fill();
+        // 装饰灯
+        ctx.fillStyle = paddle.accent;
+        ctx.beginPath();
+        ctx.arc(paddle.x + 10, paddle.y + paddle.height/2, 4, 0, Math.PI*2);
+        ctx.fill();
+        // 防滑条纹
+        ctx.fillStyle = 'rgba(0,0,0,0.2)';
+        for(let i=20; i<paddle.width-10; i+=10) {
+            ctx.fillRect(paddle.x + i, paddle.y + 3, 4, paddle.height - 6);
+        }
+
+
+        // 3. 道具逻辑
+        for(let i = powerUps.length-1; i >= 0; i--) {
+            let p = powerUps[i];
+            p.y += p.dy;
+            p.draw();
+
+            // 碰撞
+            if(p.y >= paddle.y && p.y <= paddle.y + paddle.height &&
+               p.x >= paddle.x && p.x <= paddle.x + paddle.width) {
+                activateSkill(p.type);
+                powerUps.splice(i, 1);
+            } else if (p.y > canvas.height) {
+                powerUps.splice(i, 1);
+            }
+        }
+
+        // 4. 精灵球逻辑
+        if(balls.length === 0) {
+            lives--;
+            if(lives < 0) {
+                alert("You fainted! Total EXP: " + score);
+                location.reload();
+            } else {
+                balls.push(new PokeBall(paddle.x + paddle.width/2, paddle.y - 30));
+            }
+        }
+
+        for(let i = balls.length-1; i >= 0; i--) {
+            let b = balls[i];
+            
+            // 倒计时火球状态
+            if(b.isFire) {
+                b.fireTimer--;
+                if(b.fireTimer <= 0) b.isFire = false;
+                // 火焰拖尾
+                if(Math.random() > 0.5) particles.push(new Particle(b.x, b.y, '#e67e22'));
+            }
+
+            b.x += b.dx;
+            b.y += b.dy;
+
+            // 墙壁
+            if(b.x > canvas.width - b.radius || b.x < b.radius) b.dx = -b.dx;
+            if(b.y < b.radius) b.dy = -b.dy;
+            
+            // 掉落
+            if(b.y > canvas.height) {
+                balls.splice(i, 1);
+                continue;
+            }
+
+            // 挡板碰撞
+            if(b.dy > 0 && b.y + b.radius >= paddle.y && b.y - b.radius <= paddle.y + paddle.height) {
+                if(b.x >= paddle.x - b.radius && b.x <= paddle.x + paddle.width + b.radius) {
+                    // 反弹算法
+                    let hitPoint = (b.x - (paddle.x + paddle.width/2)) / (paddle.width/2);
+                    b.dx = hitPoint * 9; // 侧旋
+                    b.dy = -Math.abs(b.dy);
+                    // 每次击打轻微加速
+                    if(Math.abs(b.dy) < 12) b.dy *= 1.05; 
+                }
+            }
+
+            b.draw();
+        }
+
+        // 5. 粒子
+        for(let i = particles.length-1; i>=0; i--) {
+            particles[i].update();
+            particles[i].draw();
+            if(particles[i].life <= 0) particles.splice(i, 1);
+        }
+
+        ctx.restore(); // 恢复震动偏移
+        requestAnimationFrame(update);
+    }
+
+    function startGame() {
+        startScreen.style.display = 'none';
+        gameRunning = true;
+        score = 0;
+        lives = 3;
+        initLevel();
+        balls = [new PokeBall(canvas.width/2, canvas.height/2)];
+        updateHUD();
+        update();
+    }
+
+</script>
+</body>
+</html>
